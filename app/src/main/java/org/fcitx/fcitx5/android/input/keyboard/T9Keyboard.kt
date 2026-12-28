@@ -256,7 +256,7 @@ class T9Keyboard(
         val landscape = orientation == Configuration.ORIENTATION_LANDSCAPE
         val sideMargin =
             if (landscape) (resources.displayMetrics.widthPixels * 0.13f).toInt() else dp(5)
-        val bottomMargin = if (landscape) dp(4) else dp(8)
+        val bottomInset = if (landscape) dp(4) else dp(8)
         (comboBar.layoutParams as ConstraintLayout.LayoutParams).apply {
             height = if (landscape) dp(34) else dp(42)
             leftMargin = sideMargin
@@ -271,7 +271,7 @@ class T9Keyboard(
                 marginStart = sideMargin
                 marginEnd = sideMargin
                 if (index == keyRowViews.lastIndex) {
-                    bottomMargin = bottomMargin
+                    bottomMargin = bottomInset
                 }
             }
         }

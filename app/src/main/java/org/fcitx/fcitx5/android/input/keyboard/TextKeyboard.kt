@@ -244,7 +244,7 @@ class TextKeyboard(
             // single-letter display text. The old `return` here (not
             // return@forEach) would abort the whole loop on the first
             // non-AltText key, breaking caps case updates.
-            val str = it.def.displayText
+            val str = (it.def as? KeyDef.Appearance.Text)?.displayText ?: return@forEach
             if (str.length != 1 || !str[0].isLetter()) return@forEach
             it.mainText.text =
                 if (keepLettersUppercase) str.uppercase() else transformAlphabet(str)
@@ -257,7 +257,7 @@ class TextKeyboard(
                 it.def as KeyDef.Appearance.AltText
                 it.altText.text = transformPunctuation(it.def.altText)
             } else {
-                val str = it.def.displayText
+                val str = (it.def as? KeyDef.Appearance.Text)?.displayText ?: return@forEach
                 // skip letters, space (shows IME name) and digits ("123" key)
                 if (str.isEmpty() || str[0].run { isLetter() || isWhitespace() || isDigit() }) {
                     return@forEach
