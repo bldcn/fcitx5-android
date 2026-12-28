@@ -8,15 +8,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
-import android.view.Gravity
-import android.view.HapticFeedbackConstants
+import android.os.SystemClock
 import android.view.View
-import android.view.ViewGroup
-import android.widget.HorizontalScrollView
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.allViews
 import org.fcitx.fcitx5.android.R
@@ -123,14 +116,12 @@ private class T9LanguageKey : KeyDef(
 /**
  * iOS-style nine-grid (T9) pinyin keyboard.
  *
- * Flow: digit keys accumulate a digit sequence locally and the bar above the
- * keys shows ranked pinyin combinations from [T9Pinyin]. Tapping a combination
- * sends its letters to the fcitx pinyin engine as ordinary key events; word
- * candidates then appear in the normal candidate bar. Space with a pending
- * digit sequence sends the first combination plus space (confirm first word).
- *
- * The candidate bar itself is driven by engine events and cannot be fed local
- * combinations, hence the combination bar owned by this keyboard.
+ * Flow (iOS nine-grid style): digit keys accumulate a digit sequence and the
+ * best pinyin combination is sent to the fcitx pinyin engine immediately, so
+ * Chinese word candidates appear directly in the normal candidate bar, like
+ * iOS nine-grid. No digit-sequence/combination bar is shown; the automatic
+ * best combination from [T9Pinyin] always governs, re-ranked on every digit
+ * and backspace. Space confirms the first candidate.
  */
 @SuppressLint("ViewConstructor")
 class T9Keyboard(
@@ -192,55 +183,26 @@ class T9Keyboard(
         )
     }
 
-    private enum class State { Idle, Digits, Engine }
+    private enum class State { Idle, Composing }
 
     private var state = State.Idle
     private val digits = StringBuilder()
     private var combos: List<T9Pinyin.Combo> = emptyList()
-    private var sentPinyin: String = ""
 
-    // Key rows built by BaseKeyboard; captured before adding the combo bar.
+    /** Combination currently shown in the candidate bar (automatic best). */
+    private var currentCombo: T9Pinyin.Combo? = null
+
+    /** Exact letter sequence currently held by the engine composition. */
+    private var sentInput: String = ""
+
+    // Key rows built by BaseKeyboard.
     private val keyRowViews: List<View> = (0 until childCount).map { getChildAt(it) }
-
-    private val chipRow = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(2), 0, dp(2), 0)
-    }
-
-    private val comboBar = HorizontalScrollView(context).apply {
-        id = View.generateViewId()
-        isHorizontalScrollBarEnabled = false
-        setBackgroundColor(theme.keyboardColor)
-        addView(
-            chipRow,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-    }
 
     private val space: TextKeyView by lazy { findViewById(R.id.button_space) }
     private val `return`: ImageKeyView by lazy { findViewById(R.id.button_return) }
 
     init {
-        addView(
-            comboBar,
-            ConstraintLayout.LayoutParams(0, dp(42)).apply {
-                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-                leftToLeft = ConstraintLayout.LayoutParams.PARENT_ID
-                rightToRight = ConstraintLayout.LayoutParams.PARENT_ID
-            }
-        )
-        // First key row hangs below the combo bar instead of the parent top;
-        // the remaining rows keep their chain and split the leftover height.
-        (keyRowViews.first().layoutParams as ConstraintLayout.LayoutParams).apply {
-            topToTop = ConstraintLayout.LayoutParams.UNSET
-            topToBottom = comboBar.id
-        }
         applyEdgeInsets(resources.configuration.orientation)
-        refreshBar()
     }
 
     /**
@@ -257,13 +219,6 @@ class T9Keyboard(
         val sideMargin =
             if (landscape) (resources.displayMetrics.widthPixels * 0.13f).toInt() else dp(5)
         val bottomInset = if (landscape) dp(4) else dp(8)
-        (comboBar.layoutParams as ConstraintLayout.LayoutParams).apply {
-            height = if (landscape) dp(34) else dp(42)
-            leftMargin = sideMargin
-            rightMargin = sideMargin
-            marginStart = sideMargin
-            marginEnd = sideMargin
-        }
         keyRowViews.forEachIndexed { index, row ->
             (row.layoutParams as ConstraintLayout.LayoutParams).apply {
                 leftMargin = sideMargin
@@ -283,152 +238,120 @@ class T9Keyboard(
         applyEdgeInsets(newConfig.orientation)
     }
 
-    // ---- combination bar -------------------------------------------------
-
-    private enum class ChipStyle { Status, First, Normal, Hint }
-
-    private fun makeChip(text: String, style: ChipStyle, onClick: (() -> Unit)? = null): TextView {
-        val (bg, fg) = when (style) {
-            ChipStyle.Status -> theme.altKeyBackgroundColor to theme.altKeyTextColor
-            ChipStyle.First -> theme.accentKeyBackgroundColor to theme.accentKeyTextColor
-            ChipStyle.Normal -> theme.keyBackgroundColor to theme.keyTextColor
-            ChipStyle.Hint -> theme.keyboardColor to theme.altKeyTextColor
-        }
-        return TextView(context).apply {
-            this.text = text
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (style == ChipStyle.Status) 16f else 17f)
-            if (style == ChipStyle.Status || style == ChipStyle.First) {
-                setTypeface(typeface, Typeface.BOLD)
-            }
-            setTextColor(fg)
-            minWidth = dp(48)
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(8).toFloat()
-                setColor(bg)
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                leftMargin = dp(3)
-                rightMargin = dp(3)
-            }
-            if (onClick != null) {
-                isClickable = true
-                setOnClickListener {
-                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    onClick()
-                }
-            }
-        }
-    }
-
-    private fun refreshBar() {
-        combos = if (state == State.Digits) {
-            T9Pinyin.combos(digits.toString())
-        } else {
-            emptyList()
-        }
-        chipRow.removeAllViews()
-        when (state) {
-            State.Idle -> {
-                chipRow.addView(makeChip("九宫格拼音", ChipStyle.Status))
-                chipRow.addView(makeChip("点按数字键输入拼音", ChipStyle.Hint))
-            }
-            State.Digits -> {
-                chipRow.addView(makeChip(digits.toString(), ChipStyle.Status))
-                if (combos.isEmpty()) {
-                    chipRow.addView(makeChip("无匹配拼音", ChipStyle.Hint))
-                } else {
-                    combos.forEachIndexed { index, combo ->
-                        chipRow.addView(
-                            makeChip(
-                                combo.display,
-                                if (index == 0) ChipStyle.First else ChipStyle.Normal
-                            ) { sendCombo(combo, confirm = false) }
-                        )
-                    }
-                }
-            }
-            State.Engine -> {
-                chipRow.addView(makeChip(sentPinyin, ChipStyle.Status))
-                chipRow.addView(makeChip("在上方候选栏选词", ChipStyle.Hint))
-            }
-        }
-        comboBar.post { comboBar.scrollTo(0, 0) }
-    }
-
     // ---- state machine ----------------------------------------------------
 
-    /** Drop any local digit sequence / engine-tracking state. */
-    fun resetState() {
-        digits.setLength(0)
-        combos = emptyList()
-        sentPinyin = ""
-        state = State.Idle
-        refreshBar()
-    }
-
-    /**
-     * Called by KeyboardWindow when engine preedit emptiness changes.
-     * Preedit becoming empty while we sent letters means the word was
-     * committed (or composition cancelled): back to digit entry.
-     * Ignored in other states, e.g. when a digit press already confirmed the
-     * previous word and started a new sequence before this event arrived.
-     */
-    fun onPreeditEmptyStateUpdate(empty: Boolean) {
-        if (empty && state == State.Engine) {
-            resetState()
-        }
-    }
-
-    private fun sendCombo(combo: T9Pinyin.Combo, confirm: Boolean) {
-        for (ch in combo.engineInput) {
-            super.onAction(
-                KeyAction.FcitxKeyAction(ch.toString()),
-                KeyActionListener.Source.Keyboard
-            )
-        }
-        if (confirm) {
-            super.onAction(
-                KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space)),
-                KeyActionListener.Source.Keyboard
-            )
-        }
-        digits.setLength(0)
-        combos = emptyList()
-        sentPinyin = combo.display
-        state = State.Engine
-        refreshBar()
-    }
-
-    private fun onDigit(digit: Char) {
-        if (state == State.Engine) {
-            // Confirm the first candidate, then start the next word.
-            super.onAction(
-                KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space)),
-                KeyActionListener.Source.Keyboard
-            )
-            digits.setLength(0)
-        }
-        if (digits.length < MAX_DIGITS) {
-            digits.append(digit)
-        }
-        state = State.Digits
-        refreshBar()
-    }
-
-    private fun onClearKey() {
-        if (state == State.Engine) {
-            // Cancel the composition we sent to the engine.
+    /** Drop local digit/combination state. Engine composition is left alone
+     *  unless [cancelEngine]; layout switches keep it for the 26-key layout. */
+    fun resetState(cancelEngine: Boolean = false) {
+        if (cancelEngine && sentInput.isNotEmpty()) {
             super.onAction(
                 KeyAction.SymAction(KeySym(KEYSYM_ESCAPE)),
                 KeyActionListener.Source.Keyboard
             )
         }
+        digits.setLength(0)
+        combos = emptyList()
+        currentCombo = null
+        sentInput = ""
+        state = State.Idle
+    }
+
+    /**
+     * Called by KeyboardWindow when engine preedit emptiness changes.
+     * Preedit becoming empty while composing means a candidate was committed
+     * (or composition cancelled externally): clear local state so the next
+     * digit starts a fresh word. The one exception is our own sync deleting
+     * the old combination down to empty before typing the new one; that
+     * transient empty event is expected and ignored via [pendingSyncEmpty].
+     */
+    private var pendingSyncEmpty = 0
+    private var pendingSyncEmptyUntil = 0L
+
+    fun onPreeditEmptyStateUpdate(empty: Boolean) {
+        if (!empty) {
+            pendingSyncEmpty = 0
+            return
+        }
+        if (pendingSyncEmpty > 0 && SystemClock.uptimeMillis() <= pendingSyncEmptyUntil) {
+            pendingSyncEmpty--
+            return
+        }
+        pendingSyncEmpty = 0
+        if (state == State.Composing) {
+            resetState()
+        }
+    }
+
+    /**
+     * Make the engine composition exactly [combo] (or empty when null),
+     * incrementally: keep the common prefix, backspace the old tail, type the
+     * new tail. Letters therefore never stack and the preedit only passes
+     * through empty when the combination changes completely.
+     */
+    private fun syncEngine(combo: T9Pinyin.Combo?) {
+        val target = combo?.engineInput ?: ""
+        if (target == sentInput) {
+            currentCombo = combo
+            return
+        }
+        var prefix = 0
+        val maxPrefix = minOf(sentInput.length, target.length)
+        while (prefix < maxPrefix && sentInput[prefix] == target[prefix]) prefix++
+        if (prefix == 0 && sentInput.isNotEmpty() && target.isNotEmpty()) {
+            // Deleting the whole old combination: expect one transient
+            // preedit-empty event from our own backspaces.
+            pendingSyncEmpty++
+            pendingSyncEmptyUntil = SystemClock.uptimeMillis() + 1000
+        }
+        repeat(sentInput.length - prefix) {
+            super.onAction(
+                KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace)),
+                KeyActionListener.Source.Keyboard
+            )
+        }
+        for (ch in target.substring(prefix)) {
+            super.onAction(
+                KeyAction.FcitxKeyAction(ch.toString()),
+                KeyActionListener.Source.Keyboard
+            )
+        }
+        sentInput = target
+        currentCombo = combo
+    }
+
+    /** Re-rank combinations for the current digits and show the best one's
+     *  Chinese candidates immediately. */
+    private fun refreshCandidates() {
+        combos = T9Pinyin.combos(digits.toString())
+        state = if (digits.isEmpty()) State.Idle else State.Composing
+        syncEngine(combos.firstOrNull())
+    }
+
+    private fun onDigit(digit: Char) {
+        if (digits.length < MAX_DIGITS) {
+            digits.append(digit)
+            refreshCandidates()
+        }
+    }
+
+    private fun onBackspace() {
+        if (digits.isNotEmpty()) {
+            digits.deleteCharAt(digits.lastIndex)
+            refreshCandidates()
+        }
+    }
+
+    private fun onClearKey() {
+        resetState(cancelEngine = true)
+    }
+
+    /** Confirm first candidate with space, then clear local state. */
+    private fun onSpace() {
+        if (currentCombo == null) return
+        super.onAction(
+            KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space)),
+            KeyActionListener.Source.Keyboard
+        )
         resetState()
     }
 
@@ -443,10 +366,8 @@ class T9Keyboard(
 
             action is KeyAction.SymAction &&
                 action.sym.sym == FcitxKeyMapping.FcitxKey_BackSpace -> {
-                if (state == State.Digits) {
-                    if (digits.isNotEmpty()) digits.deleteCharAt(digits.lastIndex)
-                    if (digits.isEmpty()) state = State.Idle
-                    refreshBar()
+                if (state == State.Composing) {
+                    onBackspace()
                 } else {
                     super.onAction(action, source)
                 }
@@ -454,9 +375,8 @@ class T9Keyboard(
 
             action is KeyAction.SymAction &&
                 action.sym.sym == FcitxKeyMapping.FcitxKey_space -> {
-                if (state == State.Digits) {
-                    // Space confirms the first combination and first word.
-                    combos.firstOrNull()?.let { sendCombo(it, confirm = true) }
+                if (state == State.Composing) {
+                    onSpace()
                 } else {
                     super.onAction(action, source)
                 }
@@ -464,15 +384,10 @@ class T9Keyboard(
 
             action is KeyAction.SymAction &&
                 action.sym.sym == FcitxKeyMapping.FcitxKey_Return -> {
-                if (state == State.Digits) {
-                    val first = combos.firstOrNull()
-                    if (first != null) {
-                        sendCombo(first, confirm = false)
-                    } else {
-                        resetState()
-                    }
-                }
+                // Engine already holds the combination; Return commits it.
+                val composing = state == State.Composing
                 super.onAction(action, source)
+                if (composing) resetState()
             }
 
             // Leaving this keyboard / input method: drop the local sequence.
@@ -486,23 +401,21 @@ class T9Keyboard(
             }
 
             // Space-swipe cursor movement does not apply to a local sequence.
-            action is KeyAction.SymAction && state == State.Digits &&
+            action is KeyAction.SymAction && state == State.Composing &&
                 (action.sym.sym == FcitxKeyMapping.FcitxKey_Left ||
                     action.sym.sym == FcitxKeyMapping.FcitxKey_Right) -> Unit
 
             // Backspace swipe selection does not apply to a local sequence.
-            action is KeyAction.MoveSelectionAction && state == State.Digits -> Unit
-            action is KeyAction.DeleteSelectionAction && state == State.Digits -> resetState()
+            action is KeyAction.MoveSelectionAction && state == State.Composing -> Unit
+            action is KeyAction.DeleteSelectionAction && state == State.Composing ->
+                resetState(cancelEngine = true)
 
-            // Symbol keys (and popup symbols): flush the first combination to
-            // the engine first, then let the engine handle the punctuation,
-            // which normally commits the first candidate plus the symbol.
+            // Symbol keys (and popup symbols): the engine already holds the
+            // combination, so punctuation commits candidate plus symbol.
             action is KeyAction.FcitxKeyAction -> {
-                if (state == State.Digits) {
-                    val first = combos.firstOrNull()
-                    if (first != null) sendCombo(first, confirm = false) else resetState()
-                }
+                val composing = state == State.Composing
                 super.onAction(action, source)
+                if (composing) resetState()
             }
 
             else -> super.onAction(action, source)
@@ -511,10 +424,6 @@ class T9Keyboard(
 
     // ---- BaseKeyboard callbacks -------------------------------------------
 
-    override fun onAttach() {
-        super.onAttach()
-        refreshBar()
-    }
 
     override fun onDetach() {
         super.onDetach()
