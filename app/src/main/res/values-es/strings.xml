@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name_release">Fcitx5</string>
-    <string name="app_name_debug">Fcitx5 (depuración)</string>
+    <string name="app_name_release">小企鹅拼音</string>
+    <string name="app_name_debug">小企鹅拼音 (调试)</string>
     <string name="save">Guardar</string>
     <string name="input_methods">Métodos de entrada</string>
     <string name="add_input_method">Añadir método de entrada</string>
@@ -109,7 +109,6 @@
     <string name="plugins_failed">Falló la carga</string>
     <string name="main_program">programa principal</string>
     <string name="edit_theme">Editar tema</string>
-    <string name="show_voice_input_button">Mostrar botón de entrada por voz</string>
     <string name="no_plugins">No hay ningún complemento disponible</string>
     <string name="whether_reset_switch_preference">¿Quiere restablecer la preferencia a su valor predeterminado?</string>
     <string name="enabled">Activado</string>

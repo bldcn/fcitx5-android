@@ -13,7 +13,7 @@ android {
     namespace = "org.fcitx.fcitx5.android"
 
     defaultConfig {
-        applicationId = "org.fcitx.fcitx5.android"
+        applicationId = "io.github.bldcn.fcitx5pinyin"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         @Suppress("UnstableApiUsage")
@@ -40,6 +40,11 @@ android {
 
     buildTypes {
         release {
+            // Personal test builds: sign with the debug key so the APK is
+            // installable without a keystore in CI. Replace with the real
+            // personal signing config (from CI secrets) for formal releases;
+            // debug-signed builds cannot upgrade over each other across CI runs.
+            signingConfig = signingConfigs.getByName("debug")
             resValue("mipmap", "app_icon", "@mipmap/ic_launcher")
             resValue("mipmap", "app_icon_round", "@mipmap/ic_launcher_round")
             resValue("string", "app_name", "@string/app_name_release")
@@ -65,9 +70,19 @@ fcitxComponent {
         "libime",
         "fcitx5-chinese-addons"
     )
-    // exclude (delete immediately after install) tables that nobody would use
-    excludeFiles = listOf("cangjie", "erbi", "qxm", "wanfeng").map {
+    // Personal build: only keyboard-us (androidkeyboard) + pinyin remain.
+    // fcitx5-chinese-addons ships inputmethod confs: pinyin, shuangpin,
+    // wbx (wubi), wbpy (wubi-pinyin), cangjie, erbi, qxm, wanfeng,
+    // db (dianbaoma) and zrm (ziranma); exclude every one except pinyin.
+    // Also drop the table engine and the chttrans (simplified/traditional
+    // conversion, only an optional dependency of pinyin) and unicode
+    // addons by removing their addon confs, so they are never loaded.
+    excludeFiles = listOf(
+        "shuangpin", "wbx", "wbpy", "cangjie", "erbi", "qxm", "wanfeng", "db", "zrm"
+    ).map {
         "usr/share/fcitx5/inputmethod/$it.conf"
+    } + listOf("table", "chttrans", "unicode").map {
+        "usr/share/fcitx5/addon/$it.conf"
     }
     installPrebuiltAssets = true
 }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name_release">Fcitx5</string>
-    <string name="app_name_debug">Fcitx5 (デバッグ)</string>
+    <string name="app_name_release">小企鹅拼音</string>
+    <string name="app_name_debug">小企鹅拼音 (调试)</string>
     <string name="save">保存</string>
     <string name="input_methods">インプットメソッド</string>
     <string name="add_input_method">インプットメソッドの追加</string>
@@ -219,7 +219,6 @@
     <string name="path_conflict">パス\"%1$s\"はすでに %2$s に使用されています</string>
     <string name="main_program">メインプログラム</string>
     <string name="edit_theme">テーマを編集</string>
-    <string name="show_voice_input_button">音声入力ボタンを表示する</string>
     <string name="fcitx_daemon">Fcitxデーモン</string>
     <string name="restarting_fcitx">Fcitxを再起動中</string>
     <string name="plugin_needs_reload">プラグインの変更を除去しました。ここをクリックして再読み込みします</string>

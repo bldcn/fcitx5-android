@@ -213,7 +213,8 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
         if (bordered) return
         when (def.viewId) {
             R.id.button_space -> {
-                val bkgRadius = dp(3f)
+                // follow the key radius preference (iOS-style default 6dp)
+                val bkgRadius = radius
                 val minHeight = dp(26)
                 val hInset = dp(10)
                 val vInset = if (h < minHeight) 0 else min((h - minHeight) / 2, dp(16))
@@ -231,16 +232,17 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
                 )
             }
             R.id.button_return -> {
-                val drawableSize = min(min(w, h), dp(35))
-                val hInset = (w - drawableSize) / 2
-                val vInset = (h - drawableSize) / 2
-                appearanceView.background = insetOvalDrawable(
-                    hInset, vInset, theme.accentKeyBackgroundColor
+                // iOS-style: gray rounded-rect function key (same insets as a
+                // bordered key), not an accent-colored oval. Only reached when
+                // key borders are turned off; bordered mode draws it in init.
+                appearanceView.background = insetRadiusDrawable(
+                    hMargin, vMargin, radius, theme.altKeyBackgroundColor
                 )
                 appearanceView.padding = 0
                 setupPressHighlight(
-                    insetOvalDrawable(
-                        hInset, vInset, if (rippled) Color.WHITE else theme.keyPressHighlightColor
+                    insetRadiusDrawable(
+                        hMargin, vMargin, radius,
+                        if (rippled) Color.WHITE else theme.keyPressHighlightColor
                     )
                 )
             }

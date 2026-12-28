@@ -45,9 +45,12 @@ class AlphabetKey(
     variant: Variant = Variant.Normal,
     popup: Array<Popup>? = null
 ) : KeyDef(
-    Appearance.AltText(
+    // iOS-style: letter key shows only the letter, no alt punctuation caption.
+    // Punctuation remains available via swipe (Behavior.Swipe below),
+    // the AltPreview bubble switches to it while swiping, and long-press
+    // still opens the preset popup keyboard.
+    Appearance.Text(
         displayText = character,
-        altText = punctuation,
         textSize = 23f,
         variant = variant
     ),
@@ -192,10 +195,13 @@ class CommaKey(
     )
 )
 
-class LanguageKey : KeyDef(
+class LanguageKey(percentWidth: Float = 0.1f) : KeyDef(
     Appearance.Image(
         src = R.drawable.ic_baseline_language_24,
+        percentWidth = percentWidth,
         variant = Variant.AltForeground,
+        // iOS globe key has no key cap, just the icon on the keyboard background
+        border = Border.Off,
         viewId = R.id.button_lang
     ),
     setOf(
@@ -223,7 +229,8 @@ class ReturnKey(percentWidth: Float = 0.15f) : KeyDef(
     Appearance.Image(
         src = R.drawable.ic_baseline_keyboard_return_24,
         percentWidth = percentWidth,
-        variant = Variant.Accent,
+        // iOS-style: return is a gray function key, not an accent-colored oval
+        variant = Variant.Alternative,
         border = Border.Special,
         viewId = R.id.button_return,
         soundEffect = InputFeedbacks.SoundEffect.Return
@@ -232,10 +239,18 @@ class ReturnKey(percentWidth: Float = 0.15f) : KeyDef(
         Behavior.Press(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_Return)))
     ),
     arrayOf(
+        // Emoji picker and custom quick phrases stay reachable by long-pressing
+        // return, since the iOS-style bottom row has no dedicated keys for them.
+        // (Clipboard lives in the candidate bar toolbar, not on the keyboard.)
         Popup.Menu(
             arrayOf(
                 Popup.Menu.Item(
                     "Emoji", R.drawable.ic_baseline_tag_faces_24, KeyAction.PickerSwitchAction()
+                ),
+                Popup.Menu.Item(
+                    "QuickPhrase",
+                    R.drawable.ic_baseline_format_quote_24,
+                    KeyAction.QuickPhraseAction
                 )
             )
         )
