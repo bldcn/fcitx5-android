@@ -1,0 +1,8 @@
+Extra pinyin phrase dictionary (rime-ice.dict.txt.gz)
+Source: rime-ice (雾凇拼音) cn_dicts/base.dict.yaml + cn_dicts/ext.dict.yaml
+  https://github.com/iDvel/rime-ice (commit 1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9)
+License: GNU General Public License v3.0 (see upstream LICENSE)
+Conversion: merged, deduplicated, filtered to CJK words with valid pinyin
+  syllables, converted to libime text dictionary format
+  (word<TAB>pinyin with ' separator<TAB>log weight), gzipped.
+  876442 entries.

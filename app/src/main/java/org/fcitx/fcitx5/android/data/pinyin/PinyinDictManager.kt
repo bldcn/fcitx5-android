@@ -87,6 +87,40 @@ object PinyinDictManager {
         }
     }
 
+    /**
+     * Personal build: install the bundled extra phrase dictionary
+     * (rime-ice base+ext, converted to libime text format, gzipped in
+     * assets) into the user dictionaries directory on first start, so the
+     * pinyin engine loads it together with the builtin dictionary.
+     * No-op when the converted dictionary already exists. Must be called
+     * before fcitx starts so the engine picks it up in the same session.
+     */
+    fun installBuiltinExtraDictionary() {
+        val dest = File(pinyinDicDir, "rime-ice.dict")
+        if (dest.exists() && dest.length() > 0) return
+        runCatching {
+            val txt = File(appContext.cacheDir, "rime-ice.dict.txt")
+            // stored base64-encoded in 3 parts so assets stay text files in git
+            val parts = (1..3).map {
+                appContext.assets.open("pinyin/rime-ice.dict.txt.gz.b64.0$it")
+            }
+            java.io.SequenceInputStream(java.util.Collections.enumeration(parts)).use { input ->
+                android.util.Base64InputStream(input, android.util.Base64.DEFAULT).use { b64 ->
+                    java.util.zip.GZIPInputStream(b64).use { gz ->
+                        txt.outputStream().use { gz.copyTo(it) }
+                    }
+                }
+            }
+            val tmp = File(pinyinDicDir, "rime-ice.dict.tmp")
+            pinyinDictConv(txt.absolutePath, tmp.absolutePath, MODE_TXT_TO_BIN)
+            txt.delete()
+            check(tmp.renameTo(dest)) { "rename extra dictionary failed" }
+            Timber.i("Installed builtin extra pinyin dictionary: ${dest.length()} bytes")
+        }.onFailure {
+            Timber.w(it, "Failed to install builtin extra pinyin dictionary")
+        }
+    }
+
     @JvmStatic
     external fun pinyinDictConv(src: String, dest: String, mode: Boolean)
 

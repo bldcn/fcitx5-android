@@ -65,20 +65,25 @@ class TextKeyboard(
                 AlphabetKey("M", "\\"),
                 BackspaceKey()
             ),
+            // iOS-style bottom row: 123 / globe (language switch) / wide space / return.
+            // Comma and period live on the 123/symbol keyboards and on letter-key
+            // swipe; emoji and quick phrases are on the return key's long-press
+            // menu; clipboard is in the candidate bar toolbar.
             listOf(
-                LayoutSwitchKey("?123", ""),
-                CommaKey(0.1f, KeyDef.Appearance.Variant.Alternative),
-                LanguageKey(),
+                LayoutSwitchKey("123", "", percentWidth = 0.15f),
+                LanguageKey(percentWidth = 0.1f),
+                LayoutSwitchKey(
+                    "九宫", T9Keyboard.Name, percentWidth = 0.12f,
+                    variant = KeyDef.Appearance.Variant.Alternative
+                ),
                 SpaceKey(),
-                SymbolKey(".", 0.1f, KeyDef.Appearance.Variant.Alternative),
-                ReturnKey()
+                ReturnKey(percentWidth = 0.15f)
             )
         )
     }
 
     val caps: ImageKeyView by lazy { findViewById(R.id.button_caps) }
     val backspace: ImageKeyView by lazy { findViewById(R.id.button_backspace) }
-    val quickphrase: ImageKeyView by lazy { findViewById(R.id.button_quickphrase) }
     val lang: ImageKeyView by lazy { findViewById(R.id.button_lang) }
     val space: TextKeyView by lazy { findViewById(R.id.button_space) }
     val `return`: ImageKeyView by lazy { findViewById(R.id.button_return) }
@@ -235,11 +240,14 @@ class TextKeyboard(
 
     private fun updateAlphabetKeys() {
         textKeys.forEach {
-            if (it.def !is KeyDef.Appearance.AltText) return
-            it.mainText.text = it.def.displayText.let { str ->
-                if (str.length != 1 || !str[0].isLetter()) return@forEach
+            // AlphabetKey is Appearance.Text now (no alt caption); match by
+            // single-letter display text. The old `return` here (not
+            // return@forEach) would abort the whole loop on the first
+            // non-AltText key, breaking caps case updates.
+            val str = (it.def as? KeyDef.Appearance.Text)?.displayText ?: return@forEach
+            if (str.length != 1 || !str[0].isLetter()) return@forEach
+            it.mainText.text =
                 if (keepLettersUppercase) str.uppercase() else transformAlphabet(str)
-            }
         }
     }
 
@@ -249,11 +257,12 @@ class TextKeyboard(
                 it.def as KeyDef.Appearance.AltText
                 it.altText.text = transformPunctuation(it.def.altText)
             } else {
-                it.def as KeyDef.Appearance.Text
-                it.mainText.text = it.def.displayText.let { str ->
-                    if (str[0].run { isLetter() || isWhitespace() }) return@forEach
-                    transformPunctuation(str)
+                val str = (it.def as? KeyDef.Appearance.Text)?.displayText ?: return@forEach
+                // skip letters, space (shows IME name) and digits ("123" key)
+                if (str.isEmpty() || str[0].run { isLetter() || isWhitespace() || isDigit() }) {
+                    return@forEach
                 }
+                it.mainText.text = transformPunctuation(str)
             }
         }
     }

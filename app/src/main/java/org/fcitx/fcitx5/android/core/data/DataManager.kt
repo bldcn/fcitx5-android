@@ -4,9 +4,6 @@
  */
 package org.fcitx.fcitx5.android.core.data
 
-import android.annotation.SuppressLint
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.os.Build
 import kotlinx.serialization.encodeToString
@@ -15,8 +12,6 @@ import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.core.data.DataManager.dataDir
 import org.fcitx.fcitx5.android.utils.FileUtil
 import org.fcitx.fcitx5.android.utils.appContext
-import org.fcitx.fcitx5.android.utils.isJavaIdentifier
-import org.xmlpull.v1.XmlPullParser
 import timber.log.Timber
 import java.io.File
 import java.util.concurrent.locks.ReentrantLock
@@ -85,97 +80,9 @@ object DataManager {
         callbacks.add(block)
 
     fun detectPlugins(): PluginSet {
-        val toLoad = mutableSetOf<PluginDescriptor>()
-        val preloadFailed = mutableMapOf<String, PluginLoadFailed>()
-
-        val pm = appContext.packageManager
-
-        val pluginPackages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.queryIntentActivities(
-                Intent(PLUGIN_INTENT),
-                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong())
-            )
-        } else {
-            pm.queryIntentActivities(Intent(PLUGIN_INTENT), PackageManager.MATCH_ALL)
-        }.map {
-            it.activityInfo.packageName
-        }
-
-        Timber.d("Detected plugin packages: ${pluginPackages.joinToString()}")
-
-        // Parse plugin.xml
-        for (packageName in pluginPackages) {
-            val res = pm.getResourcesForApplication(packageName)
-
-            @SuppressLint("DiscouragedApi")
-            val resId = res.getIdentifier("plugin", "xml", packageName)
-            if (resId == 0) {
-                Timber.w("Failed to get the plugin descriptor of $packageName")
-                failedPlugins[packageName] = PluginLoadFailed.MissingPluginDescriptor
-                continue
-            }
-            val parser = res.getXml(resId)
-            var eventType = parser.eventType
-            var domain: String? = null
-            var apiVersion: String? = null
-            var description: String? = null
-            var hasService = false
-            var text: String? = null
-            while ((eventType != XmlPullParser.END_DOCUMENT)) {
-                when (eventType) {
-                    XmlPullParser.TEXT -> text = parser.text
-                    XmlPullParser.END_TAG -> when (parser.name) {
-                        "apiVersion" -> apiVersion = text
-                        "domain" -> domain = text
-                        "description" -> description = text
-                        "hasService" -> hasService = text?.lowercase() == "true"
-                    }
-                }
-                eventType = parser.next()
-            }
-            parser.close()
-
-            if (description?.startsWith("@string/") == true) {
-                // Replace "@string/" with string resource
-                val s = description.substring(8)
-                if (s.isJavaIdentifier()) {
-                    @SuppressLint("DiscouragedApi")
-                    val id = res.getIdentifier(s, "string", packageName)
-                    if (id != 0) description = res.getString(id)
-                }
-            }
-
-            if (apiVersion != null && description != null) {
-                if (PluginDescriptor.pluginAPI == apiVersion) {
-                    val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        pm.getPackageInfo(
-                            packageName,
-                            PackageManager.PackageInfoFlags.of(PackageManager.GET_META_DATA.toLong())
-                        )
-                    } else {
-                        pm.getPackageInfo(packageName, PackageManager.GET_META_DATA)
-                    }
-                    toLoad.add(
-                        PluginDescriptor(
-                            packageName,
-                            apiVersion,
-                            domain,
-                            description,
-                            hasService,
-                            info.versionName ?: "",
-                            info.applicationInfo?.nativeLibraryDir ?: ""
-                        )
-                    )
-                } else {
-                    Timber.w("$packageName's api version [$apiVersion] doesn't match with the current [${PluginDescriptor.pluginAPI}]")
-                    preloadFailed[packageName] = PluginLoadFailed.PluginAPIIncompatible(apiVersion)
-                }
-            } else {
-                Timber.w("Failed to parse plugin descriptor of $packageName")
-                preloadFailed[packageName] = PluginLoadFailed.PluginDescriptorParseError
-            }
-        }
-        return PluginSet(toLoad, preloadFailed)
+        // Personal build: third-party plugins are disabled. Never query
+        // other packages or load their native code/data into this process.
+        return PluginSet(emptySet(), emptyMap())
     }
 
     fun sync() = lock.withLock {

@@ -6,6 +6,66 @@ package org.fcitx.fcitx5.android.data.theme
 
 object ThemePreset {
 
+    /**
+     * iOS-style light theme: light gray-blue keyboard background, white letter
+     * keys, gray function keys, black text. Layout/colors only, no Apple assets.
+     */
+    val iOSLight = Theme.Builtin(
+        name = "iOSLight",
+        isDark = false,
+        backgroundColor = 0xffd1d3d9,
+        barColor = 0xffe5e5ea,
+        keyboardColor = 0xffd1d3d9,
+        keyBackgroundColor = 0xffffffff,
+        keyTextColor = 0xff000000,
+        candidateTextColor = 0xff000000,
+        candidateLabelColor = 0xff000000,
+        candidateCommentColor = 0xff6e6e73,
+        altKeyBackgroundColor = 0xffabb0ba,
+        altKeyTextColor = 0xff000000,
+        accentKeyBackgroundColor = 0xff007aff,
+        accentKeyTextColor = 0xffffffff,
+        keyPressHighlightColor = 0x1f000000,
+        keyShadowColor = 0xff8f929b,
+        popupBackgroundColor = 0xffffffff,
+        popupTextColor = 0xff000000,
+        spaceBarColor = 0xffffffff,
+        dividerColor = 0x1f000000,
+        clipboardEntryColor = 0xffffffff,
+        genericActiveBackgroundColor = 0xff007aff,
+        genericActiveForegroundColor = 0xffffffff
+    )
+
+    /**
+     * iOS-style dark theme: near-black background, dark gray letter keys,
+     * darker function keys, white text.
+     */
+    val iOSDark = Theme.Builtin(
+        name = "iOSDark",
+        isDark = true,
+        backgroundColor = 0xff1c1c1e,
+        barColor = 0xff2c2c2e,
+        keyboardColor = 0xff1c1c1e,
+        keyBackgroundColor = 0xff3a3a3c,
+        keyTextColor = 0xffffffff,
+        candidateTextColor = 0xffffffff,
+        candidateLabelColor = 0xffffffff,
+        candidateCommentColor = 0xffaeaeb2,
+        altKeyBackgroundColor = 0xff2c2c2e,
+        altKeyTextColor = 0xffffffff,
+        accentKeyBackgroundColor = 0xff0a84ff,
+        accentKeyTextColor = 0xffffffff,
+        keyPressHighlightColor = 0x33ffffff,
+        keyShadowColor = 0xff000000,
+        popupBackgroundColor = 0xff48484a,
+        popupTextColor = 0xffffffff,
+        spaceBarColor = 0xff3a3a3c,
+        dividerColor = 0x1fffffff,
+        clipboardEntryColor = 0xff2c2c2e,
+        genericActiveBackgroundColor = 0xff0a84ff,
+        genericActiveForegroundColor = 0xffffffff
+    )
+
     val MaterialLight = Theme.Builtin(
         name = "MaterialLight",
         isDark = false,

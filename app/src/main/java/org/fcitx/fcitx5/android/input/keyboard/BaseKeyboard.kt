@@ -5,6 +5,7 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.view.MotionEvent
 import androidx.annotation.CallSuper
@@ -125,13 +126,33 @@ abstract class BaseKeyboard(
                 }
             }
         }
+        // Safe-area tuning for Pixel 6 Pro (6.7" curved-edge screen, gesture
+        // navigation), applied as row margins so key percent widths are
+        // computed inside the inset area:
+        // - side margin keeps edge key caps off the curved glass
+        //   (portrait 5dp + 3dp key margin = 8dp from screen edge;
+        //    landscape 16dp + 3dp = 19dp, also clearing the camera cutout side)
+        // - bottom margin lifts the last row above the gesture bar, on top of
+        //   the navigation-bar inset InputView already adds
+        //   (portrait 8dp + 6dp key margin = 14dp above the inset;
+        //    landscape 4dp + 4dp = 8dp)
+        // Keep AppPrefs keyboard_side_padding / keyboard_bottom_padding at 0
+        // to avoid double-counting these insets.
+        val landscape =
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val sideMargin = dp(if (landscape) 16 else 5)
+        val bottomMargin = dp(if (landscape) 4 else 8)
         keyRows.forEachIndexed { index, row ->
             add(row, lParams {
                 if (index == 0) topOfParent()
                 else below(keyRows[index - 1])
-                if (index == keyRows.size - 1) bottomOfParent()
-                else above(keyRows[index + 1])
+                if (index == keyRows.size - 1) {
+                    bottomOfParent()
+                    this.bottomMargin = bottomMargin
+                } else above(keyRows[index + 1])
                 centerHorizontally()
+                leftMargin = sideMargin
+                rightMargin = sideMargin
             })
         }
         spaceSwipeMoveCursor.registerOnChangeListener(spaceSwipeChangeListener)

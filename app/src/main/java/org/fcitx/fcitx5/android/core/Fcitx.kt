@@ -17,6 +17,7 @@ import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.data.DataManager
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
+import org.fcitx.fcitx5.android.data.pinyin.PinyinDictManager
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.utils.ImmutableGraph
 import org.fcitx.fcitx5.android.utils.Locales
@@ -404,6 +405,9 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
         // will be called in fcitx main thread
         private fun onFirstRun() {
             Timber.i("onFirstRun")
+            // Personal build: enable only pinyin (default, listed first)
+            // and English keyboard-us on first run, regardless of locale.
+            setEnabledInputMethods(arrayOf("pinyin", "keyboard-us"))
         }
 
         /**
@@ -423,6 +427,8 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
     private val dispatcher = FcitxDispatcher(object : FcitxDispatcher.FcitxController {
         override fun nativeStartup() {
             DataManager.sync()
+            // Personal build: bundled extra phrase dictionary (rime-ice)
+            PinyinDictManager.installBuiltinExtraDictionary()
             val locale = Locales.fcitxLocale
             val dataDir = DataManager.dataDir.absolutePath
             val plugins = DataManager.getLoadedPlugins()
@@ -499,6 +505,35 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
 
     private var firstRun by AppPrefs.getInstance().internal.firstRun
 
+    private var fuzzyPinyinPresetApplied by
+        AppPrefs.getInstance().internal.fuzzyPinyinPresetApplied
+
+    /**
+     * Personal build: enable common fuzzy pinyin pairs by default
+     * (native libime Fuzzy options of the pinyin engine, applied once;
+     * afterwards each pair can be toggled in Pinyin addon settings).
+     * Applies to both 26-key and nine-grid, since both feed the engine.
+     */
+    private fun applyFuzzyPinyinPreset() {
+        if (fuzzyPinyinPresetApplied) return
+        fuzzyPinyinPresetApplied = true
+        lifecycle.launchWhenReady {
+            runCatching {
+                val cfg = getAddonConfig("pinyin").findByName("cfg") ?: return@launchWhenReady
+                val fuzzy = cfg.getOrCreate("Fuzzy")
+                listOf(
+                    "Z_ZH", "C_CH", "S_SH", "L_N", "F_H", "L_R",
+                    "AN_ANG", "EN_ENG", "IN_ING", "IAN_IANG", "UAN_UANG",
+                    "V_U", "VE_UE"
+                ).forEach { fuzzy.getOrCreate(it).value = "True" }
+                setAddonConfig("pinyin", cfg)
+                Timber.i("Fuzzy pinyin preset applied")
+            }.onFailure {
+                Timber.w(it, "Failed to apply fuzzy pinyin preset")
+            }
+        }
+    }
+
     private fun handleFirstRunReadyEvent(event: FcitxEvent<*>) {
         if (event is FcitxEvent.ReadyEvent && firstRun) {
             firstRun = false
@@ -511,7 +546,10 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
 
     private fun handleFcitxEvent(event: FcitxEvent<*>) {
         when (event) {
-            is FcitxEvent.ReadyEvent -> lifecycleRegistry.postEvent(FcitxLifecycle.Event.ON_READY)
+            is FcitxEvent.ReadyEvent -> {
+                lifecycleRegistry.postEvent(FcitxLifecycle.Event.ON_READY)
+                applyFuzzyPinyinPreset()
+            }
             is FcitxEvent.IMChangeEvent -> inputMethodEntryCached = event.data
             is FcitxEvent.StatusAreaEvent -> {
                 val (actions, im) = event.data

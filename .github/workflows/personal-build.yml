@@ -1,0 +1,71 @@
+name: Personal Build (小企鹅拼音)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [personal]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch source code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Marker checks (fail loudly)
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::MARKER FAIL: $1"; exit 1; }
+          grep -q 'io.github.bldcn.fcitx5pinyin' app/build.gradle.kts || fail "personal applicationId missing"
+          grep -q '小企鹅拼音' app/src/main/res/values-zh-rCN/strings.xml || grep -rq '小企鹅拼音' app/src/main/res/ || fail "app name missing"
+          ! grep -q 'include(":plugin:' settings.gradle.kts || fail "plugin modules still included"
+          grep -rq 'T9' app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/ || fail "T9 keyboard missing"
+          ! grep -qi 'show_voice_input_button' app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt || fail "voice pref still present"
+          echo "All marker checks passed"
+          git diff --stat HEAD~1 2>/dev/null || true
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android environment
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android CMake
+        run: sdkmanager --install "cmake;3.31.6"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y extra-cmake-modules gettext
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build Release APK (arm64)
+        run: ./gradlew :app:assembleRelease
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          echo "APK: $APK"
+          ls -la "$APK"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -1)
+          "$AAPT" dump badging "$APK" | head -20
+          "$AAPT" dump permissions "$APK"
+          ! "$AAPT" dump permissions "$APK" | grep -q INTERNET || { echo "::error::INTERNET permission present"; exit 1; }
+          unzip -l "$APK" | grep -E 'lib/' | head -20
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: xiaoqie-pinyin-arm64
+          path: app/build/outputs/apk/release/
